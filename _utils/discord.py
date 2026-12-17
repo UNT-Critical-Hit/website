@@ -1,38 +1,36 @@
 import requests
-import json
 from _utils.Campaign import Campaign
 from _utils.User import User
-from requests import ConnectTimeout
+from _utils.bot_api import call, BotAPIError
 from _utils.db import submit_report
 from zenora import OwnUser
 from firebase_admin import firestore
 
+BOT_DOWN = "Connection to the bot timed out. Please inform an officer that the bot is down."
+LOGIN_EXPIRED = "Your login has expired. Please <a href=\"/login/\">log in again</a>."
+
+
 def get_campaigns_by_id(db: firestore.client, user: OwnUser, ids: list):
     try:
-        resp = requests.get("https://api.midnight.wtf/campaigns/getmany/" + str(ids) + "?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a")
-    except ConnectTimeout:
-        submit_report(db, "get_campaigns_by_id", "Connection to the bot timed out", user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
-    try:
-        campaigns = [generate_struct(campaign, Campaign) for campaign in json.loads(resp.json())]
-    except requests.exceptions.JSONDecodeError:
-        submit_report(db, "get_campaigns", "The bot returned nothing", user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
-    return campaigns, None
+        data = call("GET", "/campaigns/getmany/" + str(ids))
+    except (requests.exceptions.RequestException, BotAPIError) as ex:
+        submit_report(db, "get_campaigns_by_id", str(ex), user)
+        return None, BOT_DOWN
+    if not data:  # the bot returns {} for an empty id list
+        return [], None
+    return [generate_struct(campaign, Campaign) for campaign in data], None
+
 
 def get_campaigns(db: firestore.client, user: OwnUser):
     try:
-        resp = requests.get("https://api.midnight.wtf/campaigns?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a")
-    except ConnectTimeout:
-        submit_report(db, "get_campaigns", "Connection to the bot timed out", user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
-    try:
-        campaigns = [generate_struct(campaign, Campaign) for campaign in json.loads(resp.json())]
-    except requests.exceptions.JSONDecodeError:
-        submit_report(db, "get_campaigns", "The bot returned nothing", user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
+        data = call("GET", "/campaigns")
+    except (requests.exceptions.RequestException, BotAPIError) as ex:
+        submit_report(db, "get_campaigns", str(ex), user)
+        return None, BOT_DOWN
+    campaigns = [generate_struct(campaign, Campaign) for campaign in data]
     campaigns.reverse()
     return campaigns, None
+
 
 def generate_struct(dict_: dict, cls: type):
     """
@@ -48,55 +46,36 @@ def generate_struct(dict_: dict, cls: type):
         setattr(obj, key, value)
     return obj
 
+
 def get_campaign(id: int, db: firestore.client, user: OwnUser = None):
     try:
-        resp = requests.get("https://api.midnight.wtf/campaigns/"+str(id)+"?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a")
-    except ConnectTimeout:
-        submit_report(db, "get_campaign", "Connection to the bot timed out", user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
-    if resp.status_code != 200:
-        print("Status code:",resp.status_code)
-        submit_report(db, "get_campaign", "Bot returned nothing for campaign " + str(id), user)
+        data = call("GET", "/campaigns/" + str(id))
+    except requests.exceptions.RequestException as ex:
+        submit_report(db, "get_campaign", str(ex), user)
+        return None, BOT_DOWN
+    except BotAPIError as ex:
+        submit_report(db, "get_campaign", "Bot returned {0} for campaign {1}".format(ex.status, id), user)
         return None, "Campaign not found. Please ensure that you are applying for a valid campaign."
-    return generate_struct(json.loads(resp.json()), Campaign), None
+    return generate_struct(data, Campaign), None
+
 
 def get_user(id: int, db: firestore.client, current_user: OwnUser):
     try:
-        resp = requests.get("https://api.midnight.wtf/users/"+str(id)+"?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a")
-    except ConnectTimeout:
-        submit_report(db, "get_user", "Connection to the bot timed out", current_user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
-    except requests.exceptions.JSONDecodeError:
-        submit_report(db, "get_user", "The bot returned nothing", current_user)
-        return None, "Connection to the bot timed out. Please inform an officer that the bot is down."
+        return generate_struct(call("GET", "/users/" + str(id)), User), None
+    except requests.exceptions.RequestException as ex:
+        submit_report(db, "get_user", str(ex), current_user)
+        return None, BOT_DOWN
+    except BotAPIError as ex:
+        submit_report(db, "get_user", "Response code: {0}".format(ex.status), current_user)
+        if ex.status == 401:
+            return None, LOGIN_EXPIRED
+        return None, "An unknown error occured. Please reach out to an officer for help."
     except Exception as ex:
         submit_report(db, "get_user", "Unknown error: {0}".format(str(ex)))
-        return None, "An unknown error occured. Please reach out to Meg M for help (Discord username: megocakes)."
-    try:
-        return generate_struct(json.loads(resp.json()), User), None
-    except Exception as ex:
-        submit_report(db, "get_user", "Unknown error: {0}".format(str(ex)))
-        return None, "An unknown error occured. Please reach out to Meg M for help (Discord username: megocakes)."
+        return None, "An unknown error occured. Please reach out to an officer for help."
 
-def create_user(id: int, db: firestore.client, user: User):
-    url = "https://api.midnight.wtf/users/{id}/update?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a".format(id=id)
-    data = {
-        'first_name': user.first_name,
-        'last_name': user.last_name,
-        'id': user.id,
-        'unt_email': user.unt_email,
-        'unt_student': user.unt_student
-    }
-    r = requests.post(url, json=data)
-    print("Response:", r)
-    if r.status_code == 200:
-        return True
-    else:
-        submit_report(db, "update_user", "Response code: " + str(r.status_code), user)
-        return False
 
 def update_user(id: int, db: firestore.client, user: User):
-    url = "https://api.midnight.wtf/users/{id}/update?auth=1e071fa5-f022-44fc-b884-b5e36bc0c80a".format(id=id)
     data = {
         'first_name': user.first_name,
         'last_name': user.last_name,
@@ -104,10 +83,13 @@ def update_user(id: int, db: firestore.client, user: User):
         'unt_email': user.unt_email,
         'unt_student': user.unt_student
     }
-    r = requests.post(url, json=data)
-    print("Response:", r)
-    if r.status_code == 200:
+    try:
+        call("POST", "/users/{id}/update".format(id=id), data)
         return True
-    else:
-        submit_report(db, "update_user", "Response code: " + str(r.status_code), user)
+    except (requests.exceptions.RequestException, BotAPIError) as ex:
+        submit_report(db, "update_user", str(ex), user)
         return False
+
+
+# creating a profile is the same call as updating one
+create_user = update_user

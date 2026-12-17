@@ -1,0 +1,72 @@
+{# Renders campaign_history entries from the bot. show_campaign adds a campaign column for the all-campaigns view. #}
+
+{% macro person(user_id, name) -%}
+    {%- if not user_id -%}<span class="text-muted">API token</span>
+    {%- elif name -%}{{ name }}
+    {%- else -%}<code>{{ user_id }}</code>{%- endif -%}
+{%- endmacro %}
+
+{% macro history_details(entry) %}
+    {% set details = entry.details|from_json %}
+    {% if entry.action == 'edit' %}
+        <ul class="history-changes">
+            {% for field, change in details.items() %}
+                <li>
+                    <strong>{{ field.replace('_', ' ') }}:</strong>
+                    <span class="history-old">{{ change[0] if change[0] not in (None, '') else '(blank)' }}</span>
+                    &rarr; {{ change[1] if change[1] not in (None, '') else '(blank)' }}
+                </li>
+            {% endfor %}
+        </ul>
+    {% else %}
+        {% if details.max_players %}{{ details.max_players[0] }} &rarr; {{ details.max_players[1] }}{% endif %}
+        {% if details.player %}<code>{{ details.player }}</code>{% if details.waitlisted %} (waitlist){% endif %}{% endif %}
+        {% if details.requested %}{{ action_labels.get(details.requested, details.requested) }} from <code>{{ details.requester }}</code>{% endif %}
+        {% if details.request %}<span class="text-muted">request #{{ details.request }}</span>{% endif %}
+        {% if details.reason %}<div class="request-reason">{{ details.reason }}</div>{% endif %}
+    {% endif %}
+{% endmacro %}
+
+{% macro history_table(history, show_campaign=False) %}
+    {% set HISTORY_LABELS = {
+        'edit': 'Edited details',
+        'lock': 'Locked', 'unlock': 'Unlocked', 'pause': 'Paused', 'resume': 'Resumed', 'end': 'Ended campaign',
+        'update': 'Changed max players', 'leave': 'Removed player (leave request)',
+        'add_player': 'Added player', 'promote_player': 'Moved player off waitlist', 'remove_player': 'Removed player',
+        'request_denied': 'Denied request', 'request_failed': 'Request failed',
+    } %}
+    {% if history %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>When</th>
+                        {% if show_campaign %}<th>Campaign</th>{% endif %}
+                        <th>Who</th><th>What</th><th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in history %}
+                        <tr>
+                            <td class="text-nowrap">{{ entry.created|timestamp }}</td>
+                            {% if show_campaign %}
+                                <td>
+                                    {% if entry.action == 'end' %}
+                                        {{ entry.campaign_name }} <small class="text-muted">(ended)</small>
+                                    {% else %}
+                                        <a href="{{ url_for('page_admin_campaign', campaign_id=entry.campaign) }}">{{ entry.campaign_name or ('#' ~ entry.campaign) }}</a>
+                                    {% endif %}
+                                </td>
+                            {% endif %}
+                            <td>{{ person(entry.actor, entry.actor_name) }}</td>
+                            <td>{{ HISTORY_LABELS.get(entry.action, entry.action) }}</td>
+                            <td>{{ history_details(entry) }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-muted">No changes recorded yet.</p>
+    {% endif %}
+{% endmacro %}

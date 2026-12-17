@@ -1,0 +1,284 @@
+{% extends "layout.html" %}
+{% from "_history.html" import history_table, person with context %}
+{% block content %}
+
+{% macro manage_button(action, label, button_class='btn-secondary', confirm_text='') %}
+    <form class="d-inline" method="post"
+          action="{{ url_for('post_admin_campaign_manage', campaign_id=campaign.id, action=action) }}"
+          {% if confirm_text %}onsubmit="return confirm('{{ confirm_text }}');"{% endif %}>
+        <button class="btn {{ button_class }}" type="submit">{{ label }}</button>
+    </form>
+{% endmacro %}
+
+<div class="admin-page">
+    <p class="mt-3 mb-0"><a href="{{ url_for('page_admin') }}">&larr; All campaigns</a></p>
+    <h2 class="border-bottom mt-2">
+        {{ campaign.name }} <small class="text-muted">#{{ campaign.id }}</small>
+    </h2>
+    <p>
+        DM: {{ campaign.dm_nickname }} <small class="text-muted">@{{ campaign.dm_username }} &middot; <code>{{ campaign.dm }}</code></small><br>
+        {{ campaign.current_players }}/{{ campaign.max_players }} players (min {{ campaign.min_players }})
+        &middot; {% if campaign.paused %}Paused{% elif campaign.locked %}Locked{% else %}Open{% endif %}
+    </p>
+
+    <h4 class="mt-4">Actions</h4>
+    <p class="text-muted small">These take effect immediately, and the DM and players are notified on Discord like the bot commands do.</p>
+    <div class="admin-actions">
+        {% if campaign.locked %}
+            {{ manage_button('unlock', 'Unlock') }}
+        {% else %}
+            {{ manage_button('lock', 'Lock') }}
+        {% endif %}
+        {% if campaign.paused %}
+            {{ manage_button('resume', 'Resume') }}
+        {% else %}
+            {{ manage_button('pause', 'Pause', confirm_text='Pause this campaign? Its channels will be read-only and every player will be messaged.') }}
+        {% endif %}
+        <form class="d-inline-flex gap-1" method="post"
+              action="{{ url_for('post_admin_campaign_manage', campaign_id=campaign.id, action='update') }}">
+            <input class="form-control admin-count" type="number" name="new_player_count" min="1" max="20"
+                   value="{{ campaign.max_players }}" aria-label="Max players" required>
+            <button class="btn btn-secondary" type="submit">Set max players</button>
+        </form>
+    </div>
+    <details class="mt-3 danger-zone">
+        <summary class="btn btn-primary">End campaign&hellip;</summary>
+        <form method="post" action="{{ url_for('post_admin_campaign_manage', campaign_id=campaign.id, action='end') }}"
+              onsubmit="return confirm('End this campaign? Its channels and role are deleted and this cannot be undone.');">
+            <label class="form-label mt-2" for="end_reason">Reason (sent to every player)</label>
+            <input id="end_reason" class="form-control" name="reason" required>
+            <button class="btn btn-primary mt-2" type="submit">End campaign</button>
+        </form>
+    </details>
+
+    <h4 class="mt-5">Players</h4>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle">
+            <thead><tr><th>Name</th><th>Discord ID</th><th></th></tr></thead>
+            <tbody>
+                {% for player in roster.players %}
+                    <tr>
+                        <td>
+                            {{ player.nickname }}
+                            {% if player.username %}<small class="text-muted">@{{ player.username }}</small>{% endif %}
+                            {% if not player.in_discord %}<span class="badge request-status request-denied">Left server</span>{% endif %}
+                        </td>
+                        <td><code>{{ player.id }}</code></td>
+                        <td class="text-end">
+                            <form class="d-inline" method="post"
+                                  action="{{ url_for('post_admin_player_remove', campaign_id=campaign.id, user_id=player.id) }}"
+                                  onsubmit="return confirm('Remove this player from the campaign?');">
+                                <button class="btn btn-sm btn-tertiary" type="submit">Remove</button>
+                            </form>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr><td colspan="3" class="text-muted">No players yet.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if roster.waitlist %}
+        <h5 class="mt-3">Waitlist</h5>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>#</th><th>Name</th><th>Discord ID</th><th></th></tr></thead>
+                <tbody>
+                    {% for player in roster.waitlist %}
+                        <tr>
+                            <td>{{ loop.index }}</td>
+                            <td>
+                                {{ player.nickname }}
+                                {% if player.username %}<small class="text-muted">@{{ player.username }}</small>{% endif %}
+                            </td>
+                            <td><code>{{ player.id }}</code></td>
+                            <td class="text-end text-nowrap">
+                                <form class="d-inline" method="post"
+                                      action="{{ url_for('post_admin_player_promote', campaign_id=campaign.id, user_id=player.id) }}">
+                                    <button class="btn btn-sm btn-secondary" type="submit">Add to campaign</button>
+                                </form>
+                                <form class="d-inline" method="post"
+                                      action="{{ url_for('post_admin_player_remove', campaign_id=campaign.id, user_id=player.id) }}">
+                                    <button class="btn btn-sm btn-tertiary" type="submit">Remove</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    <form class="row g-2 align-items-end mt-2" method="post"
+          action="{{ url_for('post_admin_player_add', campaign_id=campaign.id) }}">
+        <div class="col-sm-5">
+            <label class="form-label" for="add_user_id">Add a player by Discord ID</label>
+            <input id="add_user_id" class="form-control" name="user_id" inputmode="numeric" pattern="[0-9]+" required>
+        </div>
+        <div class="col-auto form-check ms-2 mb-2">
+            <input id="add_force" class="form-check-input" type="checkbox" name="force">
+            <label class="form-check-label" for="add_force">Ignore max players</label>
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-secondary" type="submit">Add player</button>
+        </div>
+    </form>
+
+    <h4 class="mt-5">Details</h4>
+    <form method="post" action="{{ url_for('post_admin_campaign_edit', campaign_id=campaign.id) }}">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label" for="f_name">Name</label>
+                <input id="f_name" class="form-control" name="name" value="{{ campaign.name }}" required>
+                <small class="text-muted">Only renames it in the bot's records, not the Discord role or category.</small>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="f_system">System</label>
+                <input id="f_system" class="form-control" name="system" value="{{ campaign.system }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="f_location">Location</label>
+                <input id="f_location" class="form-control" name="location" value="{{ campaign.location }}">
+            </div>
+            <div class="col-md-6">
+                <label class="form-label" for="f_session_hours">Session length</label>
+                <div class="input-group">
+                    <input id="f_session_hours" class="form-control" type="number" min="0" max="24" name="session_hours"
+                           value="{{ session_length[0] if session_length else '' }}" aria-label="Session hours">
+                    <span class="input-group-text">hours</span>
+                    <input class="form-control" type="number" min="0" max="59" name="session_minutes"
+                           value="{{ session_length[1] if session_length else '' }}" aria-label="Session minutes">
+                    <span class="input-group-text">minutes</span>
+                </div>
+                {% if session_length is none %}
+                    <small class="text-muted">Currently "{{ campaign.session_length }}". Leave blank to keep it.</small>
+                {% else %}
+                    <small class="text-muted">0 hours and 0 minutes is only for play-by-post.</small>
+                {% endif %}
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="f_meeting_frequency">Meeting frequency</label>
+                <select id="f_meeting_frequency" class="form-select" name="meeting_frequency">
+                    {% for option in frequencies + [''] %}
+                        <option value="{{ option }}" {% if (campaign.meeting_frequency or '') == option %}selected{% endif %}>{{ option or '(none, play-by-post)' }}</option>
+                    {% endfor %}
+                    {% if campaign.meeting_frequency and campaign.meeting_frequency not in frequencies %}
+                        <option value="{{ campaign.meeting_frequency }}" selected>{{ campaign.meeting_frequency }}</option>
+                    {% endif %}
+                </select>
+            </div>
+            {# one-shots have a date, everything else a weekday; the script shows only the one that applies #}
+            <div class="col-md-4" id="meeting_day_group">
+                <label class="form-label" for="f_meeting_day">Meeting day</label>
+                <select id="f_meeting_day" class="form-select" name="meeting_day">
+                    <option value="" {% if not campaign.meeting_day %}selected{% endif %}>(none)</option>
+                    {% for day in weekdays %}
+                        <option {% if campaign.meeting_day == day %}selected{% endif %}>{{ day }}</option>
+                    {% endfor %}
+                    {% if campaign.meeting_day and campaign.meeting_day not in weekdays %}
+                        <option selected>{{ campaign.meeting_day }}</option>
+                    {% endif %}
+                </select>
+            </div>
+            <div class="col-md-4" id="meeting_date_group">
+                <label class="form-label" for="f_meeting_date">Meeting date</label>
+                <input id="f_meeting_date" class="form-control" type="date" name="meeting_date" value="{{ campaign.meeting_date or '' }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="f_meeting_time">Meeting time (24h)</label>
+                <input id="f_meeting_time" class="form-control" name="meeting_time" value="{{ campaign.meeting_time or '' }}" placeholder="18:30">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="f_min_players">Min players</label>
+                <input id="f_min_players" class="form-control" type="number" min="1" name="min_players" value="{{ campaign.min_players }}">
+            </div>
+            <div class="col-md-2">
+                <label class="form-label" for="f_max_players">Max players</label>
+                <input id="f_max_players" class="form-control" type="number" min="1" name="max_players" value="{{ campaign.max_players }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="f_new_player_friendly">New player friendly</label>
+                <select id="f_new_player_friendly" class="form-select" name="new_player_friendly">
+                    {% for option in ['Yes', 'No'] %}
+                        <option {% if campaign.new_player_friendly|string == option %}selected{% endif %}>{{ option }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="f_playstyle">Playstyle</label>
+                <textarea id="f_playstyle" class="form-control" name="playstyle" rows="2">{{ campaign.playstyle or '' }}</textarea>
+            </div>
+            <div class="col-12">
+                <label class="form-label" for="f_info_message">Description</label>
+                <textarea id="f_info_message" class="form-control" name="info_message" rows="5">{{ campaign.info_message or '' }}</textarea>
+            </div>
+        </div>
+        <button class="btn btn-secondary mt-3" type="submit">Save details</button>
+    </form>
+
+    <h4 class="mt-5">Request history</h4>
+    {% if requests %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th>#</th><th>Request</th><th>From</th><th>Reason</th><th>Status</th><th>Handled by</th><th></th></tr></thead>
+                <tbody>
+                    {% for req in requests %}
+                        <tr>
+                            <td>{{ req.id }}</td>
+                            <td>
+                                {{ action_labels[req.action] }}
+                                {% if req.action == 'update' %} to {{ req.new_player_count }}{% endif %}
+                            </td>
+                            <td>{{ person(req.requester, req.requester_name) }}</td>
+                            <td class="request-reason">{{ req.elaboration }}</td>
+                            <td><span class="badge request-status request-{{ req.status }}">{{ req.status|capitalize }}</span></td>
+                            <td>{% if req.status != 'pending' %}{{ person(req.resolved_by, req.resolved_by_name) }}{% endif %}</td>
+                            <td class="text-nowrap">
+                                {% if req.status == 'pending' %}
+                                    {% set back = url_for('page_admin_campaign', campaign_id=campaign.id) %}
+                                    <form class="d-inline" method="post"
+                                          action="{{ url_for('post_admin_request', request_id=req.id, decision='approve') }}">
+                                        <input type="hidden" name="next" value="{{ back }}">
+                                        <button class="btn btn-sm btn-success" type="submit">Approve</button>
+                                    </form>
+                                    <form class="d-inline" method="post"
+                                          action="{{ url_for('post_admin_request', request_id=req.id, decision='deny') }}">
+                                        <input type="hidden" name="next" value="{{ back }}">
+                                        <button class="btn btn-sm btn-tertiary" type="submit">Deny</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-muted">No requests for this campaign.</p>
+    {% endif %}
+
+    <h4 class="mt-5">Edit history</h4>
+    {{ history_table(history) }}
+</div>
+
+<script>
+    // mirror campaign creation: one-shots pick a date, recurring campaigns pick a weekday, play-by-post neither
+    (function () {
+        let frequency = document.getElementById('f_meeting_frequency');
+        let dayGroup = document.getElementById('meeting_day_group');
+        let dateGroup = document.getElementById('meeting_date_group');
+        function update() {
+            let oneShot = frequency.value === {{ one_shot|tojson }};
+            let none = frequency.value === '';
+            dayGroup.hidden = oneShot || none;
+            dateGroup.hidden = !oneShot;
+            document.getElementById('f_meeting_day').required = !oneShot && !none;
+            document.getElementById('f_meeting_date').required = oneShot;
+        }
+        frequency.addEventListener('change', update);
+        update();
+    })();
+</script>
+
+{% endblock content %}

@@ -1,9 +1,7 @@
 import requests
 from datetime import datetime
+from _utils.bot_api import call, BotAPIError
 from _utils.db import submit_report
-from _utils.CampaignActionRequest import CampaignActionRequest
-import os
-BOT_TOKEN = os.getenv('BOT_TOKEN')
 
 def submit_player(submission, user, campaign, db):
     url = "https://docs.google.com/forms/d/1Xbl5zCFP8XnTAU7EqVEh2aULOB_ojvuJ6B763XAPc28/formResponse"
@@ -32,8 +30,6 @@ def submit_player(submission, user, campaign, db):
         return False
     
 def send_new_application(submission, user, campaign, db):
-    url = "https://api.midnight.wtf/campaigns/apply?auth={}".format(BOT_TOKEN)
-
     unt_email = ""
     if submission['unt_student'] == 'Yes':
         unt_email = submission['unt_email'] + '@my.unt.edu'
@@ -49,12 +45,11 @@ def send_new_application(submission, user, campaign, db):
     "unt_email": unt_email
     }
 
-    r = requests.post(url, json=data)
-    print("Response:", r)
-    if r.status_code == 200:
+    try:
+        call("POST", "/campaigns/apply", data)
         return True
-    else:
-        submit_report(db, "send_new_application", "Response code: " + str(r.status_code), user)
+    except (requests.exceptions.RequestException, BotAPIError) as ex:
+        submit_report(db, "send_new_application", str(ex), user)
         return False
 
 def submit_dm(submission, user, db):
@@ -125,32 +120,16 @@ def submit_dm(submission, user, db):
         return False
 
 def send_new_campaign(submission, user, db):
-    url = "https://api.midnight.wtf/campaigns/create?auth={}".format(BOT_TOKEN)
-
     location = submission['location']
     if location == 'In-person':
         location = submission['location_inperson']
         if location == 'Other':
             location = submission['location_inperson_other']
 
-    date = ""
     day = ""
-    if submission['frequency'] == 'Once (one-shot)':
-        if type(submission['date']) == datetime:
-            date = submission['date'].strftime('%Y-%m-%d')
-        else:
-            date = submission['date']
-    else:
-        day = submission['day']
-
-    playstyle = ""
-    if submission['dm_experience'] == 'Yes':
-        playstyle = submission['playstyle']
-
+    date = ""
     if location == "Play-By-Post (Text-based)":
         session_length = ""
-        day = ""
-        date = ""
     else :
         if int(submission['session_length_hours']) == 0:
             session_length = submission['session_length_minutes'] + " minutes"
@@ -158,6 +137,18 @@ def send_new_campaign(submission, user, db):
             session_length = submission['session_length_hours'] + " hours"
         else:
             session_length = submission['session_length_hours'] + " hours and " + submission['session_length_minutes'] + " minutes"
+        # play by post won't ever have a frequency
+        if submission['frequency'] == 'Once (one-shot)':
+            if type(submission['date']) == datetime:
+                date = submission['date'].strftime('%Y-%m-%d')
+            else:
+                date = submission['date']
+        else:
+            day = submission['day']
+
+    playstyle = ""
+    if submission['dm_experience'] == 'Yes':
+        playstyle = submission['playstyle']
 
     data = {
     "name": submission['campaign_name'],
@@ -183,10 +174,9 @@ def send_new_campaign(submission, user, db):
     "new_player_friendly": submission['new_player_friendly']
     }
 
-    r = requests.post(url, json=data)
-    print("Response:", r)
-    if r.status_code == 200:
+    try:
+        call("POST", "/campaigns/create", data)
         return True
-    else:
-        submit_report(db, "send_new_campaign", "Response code: " + str(r.status_code), user)
+    except (requests.exceptions.RequestException, BotAPIError) as ex:
+        submit_report(db, "send_new_campaign", str(ex), user)
         return False
