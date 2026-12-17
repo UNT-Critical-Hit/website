@@ -4,3 +4,4 @@ _utils/__pycache__/Campaign.cpython-311.pyc
 testing.env
 __pycache__/
 .idea/
+.pytest_cache/

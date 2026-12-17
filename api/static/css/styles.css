@@ -160,3 +160,104 @@ select:invalid, input:invalid {
 .sticky-top {
     z-index: 1000 !important;
 }
+/*------------------------------------
+- Campaign management (dashboard requests, admin)
+------------------------------------*/
+
+.flash-messages {
+    max-width: 900px;
+    margin: 1rem auto 0;
+    padding: 0 1rem;
+}
+
+.request-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: flex-start;
+}
+
+.request-action {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.request-form summary {
+    list-style: none;
+}
+
+.request-form summary::-webkit-details-marker {
+    display: none;
+}
+
+.request-form[open] {
+    flex-basis: 100%;
+}
+
+.request-form form {
+    max-width: 420px;
+    margin-top: 0.5rem;
+}
+
+.request-status {
+    color: #fff;
+    background-color: #545454;
+    align-self: flex-start;
+}
+
+.request-pending, .request-processing {
+    background-color: #b8860b;
+}
+
+.request-approved {
+    background-color: #2e7d32;
+}
+
+.request-denied, .request-failed {
+    background-color: #953130;
+}
+
+.admin-page {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 1rem;
+}
+
+.admin-filter {
+    max-width: 280px;
+}
+
+.admin-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.admin-count {
+    width: 5.5rem;
+}
+
+.danger-zone summary {
+    list-style: none;
+}
+
+.danger-zone form {
+    max-width: 420px;
+}
+
+.request-reason {
+    max-width: 320px;
+    white-space: pre-wrap;
+}
+
+.history-changes {
+    margin: 0;
+    padding-left: 1rem;
+}
+
+.history-old {
+    text-decoration: line-through;
+    color: #6c757d;
+}

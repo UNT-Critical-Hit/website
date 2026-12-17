@@ -1,0 +1,97 @@
+{% extends "layout.html" %}
+{% from "_history.html" import history_table, person with context %}
+{% block content %}
+
+<div class="admin-page">
+    <h2 class="border-bottom mt-4 text-center">Campaign Admin</h2>
+
+    <h4 class="mt-4">Pending requests</h4>
+    {% if pending %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr><th>#</th><th>Campaign</th><th>Request</th><th>From</th><th>Reason</th><th></th></tr>
+                </thead>
+                <tbody>
+                    {% for req in pending %}
+                        <tr>
+                            <td>{{ req.id }}</td>
+                            <td>
+                                <a href="{{ url_for('page_admin_campaign', campaign_id=req.campaign) }}">
+                                    {{ campaign_names.get(req.campaign, 'Campaign ' ~ req.campaign) }}
+                                </a>
+                            </td>
+                            <td>
+                                {{ action_labels[req.action] }}
+                                {% if req.action == 'update' %} to {{ req.new_player_count }}{% endif %}
+                            </td>
+                            <td>{{ person(req.requester, req.requester_name) }}</td>
+                            <td class="request-reason">{{ req.elaboration }}</td>
+                            <td class="text-nowrap">
+                                <form class="d-inline" method="post"
+                                      action="{{ url_for('post_admin_request', request_id=req.id, decision='approve') }}"
+                                      onsubmit="return confirm('Approve request #{{ req.id }}? This takes effect immediately.');">
+                                    <button class="btn btn-sm btn-success" type="submit">Approve</button>
+                                </form>
+                                <form class="d-inline" method="post"
+                                      action="{{ url_for('post_admin_request', request_id=req.id, decision='deny') }}">
+                                    <button class="btn btn-sm btn-tertiary" type="submit">Deny</button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <p class="text-muted">No pending requests.</p>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-end mt-5 mb-2">
+        <h4 class="mb-0">Campaigns ({{ campaigns|length }})</h4>
+        <input id="campaign_filter" class="form-control form-control-sm admin-filter" type="search"
+               placeholder="Filter by name, DM, or system" aria-label="Filter campaigns">
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle" id="campaign_table">
+            <thead>
+                <tr><th>ID</th><th>Name</th><th>DM</th><th>System</th><th>Players</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+                {% for campaign in campaigns %}
+                    <tr>
+                        <td>{{ campaign.id }}</td>
+                        <td><a href="{{ url_for('page_admin_campaign', campaign_id=campaign.id) }}">{{ campaign.name }}</a></td>
+                        <td>{{ campaign.dm_nickname }} <small class="text-muted">@{{ campaign.dm_username }}</small></td>
+                        <td>{{ campaign.system }}</td>
+                        <td>
+                            {{ campaign.current_players }}/{{ campaign.max_players }}
+                            {% if campaign.waitlist %}<small class="text-muted">+{{ campaign.waitlist|length }} waiting</small>{% endif %}
+                        </td>
+                        <td>
+                            {% if campaign.paused %}<span class="badge request-status request-pending">Paused</span>{% endif %}
+                            {% if campaign.locked %}<span class="badge request-status request-denied">Locked</span>{% endif %}
+                            {% if not campaign.paused and not campaign.locked %}<span class="badge request-status request-approved">Open</span>{% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="admin-page">
+    <h4 class="mt-5">Recent activity</h4>
+    {{ history_table(history, show_campaign=True) }}
+</div>
+
+<script>
+    document.getElementById('campaign_filter').addEventListener('input', function (event) {
+        let query = event.target.value.toLowerCase();
+        for (let row of document.querySelectorAll('#campaign_table tbody tr')) {
+            row.hidden = !row.textContent.toLowerCase().includes(query);
+        }
+    });
+</script>
+
+{% endblock content %}

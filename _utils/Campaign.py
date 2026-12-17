@@ -57,6 +57,7 @@ class Campaign:
     new_player_friendly: str = ""
     players: list[int] = None
     waitlist: list[int] = None
+    paused: int = 0
 
     
     def get_name(self):
